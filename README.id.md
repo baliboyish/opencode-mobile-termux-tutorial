@@ -250,6 +250,28 @@ Pola ini bergantung pada perintah launcher yang tidak berubah. Bukan perintah um
 
 Kamu boleh meninggalkan layar app atau Termux: yang penting **server background**, bukan TUI yang terbuka. Force-stop Termux mematikan prosesnya. Swipe dari recents bisa mematikannya, tergantung ROM. Menutup TUI lain berbeda dari Ctrl+C pada proses `serve` foreground.
 
+### Auto-start saat membuka Termux (opsional, tanpa Termux:Boot)
+
+Kalau tidak ingin memasang Termux:Boot, kamu bisa membuat server otomatis menyala setiap kali Termux dibuka dengan menambahkan blok ini ke `~/.bashrc`. Script ini mengecek apakah server sudah berjalan terlebih dahulu, sehingga membuka tab Termux tambahan tidak akan membuat proses ganda.
+
+**Di Termux:**
+
+```bash
+cat >> "$HOME/.bashrc" <<'EOF'
+
+# Auto-start OpenCode Mobile server saat membuka Termux (jika belum berjalan)
+if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-app-server" ]; then
+  if ! pgrep -f '[o]pencode serve --hostname 127[.]0[.]0[.]1 --port 4096' >/dev/null 2>&1; then
+    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+    nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
+    echo "[oc-app-server] Auto-started in background."
+  fi
+fi
+EOF
+```
+
+Setelah restart HP, cukup buka Termux sekali dan server otomatis menyala di background.
+
 ### Battery settings dan Termux:Boot opsional
 
 - Atur **Settings → Apps → Termux → Battery → Unrestricted / izinkan aktivitas background** (nama berbeda per produsen).

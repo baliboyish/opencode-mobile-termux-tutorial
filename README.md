@@ -250,6 +250,28 @@ This pattern depends on the launcher command remaining unchanged. It is not a ge
 
 You can leave the app or Termux screen: the **background server**, not an open TUI, is what matters. Force-stopping Termux kills its processes. Swiping it from recents may kill them depending on the ROM. Closing an unrelated TUI is different from pressing Ctrl+C on a foreground `serve` process.
 
+### Auto-start when opening Termux (optional, no Termux:Boot needed)
+
+If you prefer not to install Termux:Boot, you can auto-start the server automatically whenever you open Termux by appending this block to `~/.bashrc`. It checks whether the server is already running first, so opening extra Termux tabs will not spawn duplicates.
+
+**In Termux:**
+
+```bash
+cat >> "$HOME/.bashrc" <<'EOF'
+
+# Auto-start OpenCode Mobile server when opening Termux (if not already running)
+if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-app-server" ]; then
+  if ! pgrep -f '[o]pencode serve --hostname 127[.]0[.]0[.]1 --port 4096' >/dev/null 2>&1; then
+    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+    nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
+    echo "[oc-app-server] Auto-started in background."
+  fi
+fi
+EOF
+```
+
+After a phone reboot, simply open Termux once and the server will start automatically.
+
 ### Battery settings and optional Termux:Boot
 
 - Set **Settings → Apps → Termux → Battery → Unrestricted / allow background activity** (names vary by manufacturer).
