@@ -19,8 +19,18 @@ Same Android phone
 
 `127.0.0.1` means **this phone**, not a laptop. This guide is specifically for a server on the same phone.
 
+## Quick start (TL;DR)
+
+1. Install Termux and `proot-distro` ([2.1](#21-prepare-termux)).
+2. Install OpenCode **2.0.27** inside Ubuntu ([2.2](#22-install-opencode-inside-ubuntu)).
+3. Create a private server password ([2.3](#23-create-a-private-persistent-password)) and the launcher ([2.4](#24-create-the-server-launcher)).
+4. Start it and verify `/api/info` returns `2.0.27` ([2.5](#25-first-start-keep-errors-visible)).
+5. Add the server in the app and test a real chat ([section 3](#3-connect-the-app-and-test-a-real-chat)).
+6. Install the `oc-ctl` helper for background start, status and auto-start ([section 4](#4-keep-it-running-background-and-reboot)).
+
 ## Choose your starting point
 
+- **Want to manage the phone from a laptop?** See [section 8](#8-optional-control-termux-from-a-laptop-over-tailscale-ssh).
 - **Already have a server, but cannot connect?** Start with [diagnosis](#1-diagnose-before-reinstalling).
 - **Starting from scratch, or confirmed an incompatible native server?** Follow [setup](#2-install-the-tested-phone-setup).
 - **Previously connected, now stuck reconnecting?** Follow [recovery](#5-reconnecting-and-other-problems).
@@ -36,7 +46,7 @@ Same Android phone
 
 The original phone setup used Android 14, OpenCode Mobile **v0.17.0** (also verified working after updating to **v0.20.0**), and OpenCode server **2.0.27** in Ubuntu/proot. The native build that failed was **2.0.0-android-termux.2** from [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
 
-This is a **known-working version pair**, not a claim that all other versions fail or that the native build will never be updated. See the [app release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) and its [pinned schema version](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). If using another app release, check its requirements first. Matching endpoint counts alone does **not** prove compatibility: response schemas, HTTP methods, and streaming events matter too.
+This is a **known-working version pair**, not a claim that all other versions fail or that the native build will never be updated. See the [latest tested app release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) and, for example, the [pinned schema version of v0.17.0](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). Releases newer than the tested ones may change server requirements; check the table above first. Matching endpoint counts alone does **not** prove compatibility: response schemas, HTTP methods, and streaming events matter too.
 
 The revised commands below make setup explicit and keep data outside Ubuntu. They have not yet been independently retested from a clean phone install; do the checkpoints rather than assuming success. They target `proot-distro` versions supporting `login --bind` and Ubuntu on ARM64.
 
@@ -139,7 +149,7 @@ chmod 600 "$PASSWORD_FILE"
 
 This does not regenerate an existing password. Keep it private. Username for this tested server is `opencode`.
 
-### 2.4 Create the server launcher
+### 2.4 Create the server launche
 
 **Paste the entire block into Termux.** It creates the file; you do not need a text editor.
 
@@ -190,7 +200,7 @@ Checkpoint: JSON containing `"version":"2.0.27"`. If not, inspect the first term
 
 ## 3. Connect the app and test a real chat
 
-If not installed yet, download the APK from the [tested v0.17.0 release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) and install it on this phone. Android may ask you to allow APK installation from your browser/file manager. Do not assume a newer app release has the same server requirements.
+If not installed yet, download the APK from the [latest tested v0.20.0 release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) (v0.17.0 was also verified) and install it on this phone. Android may ask you to allow APK installation from your browser/file manager. Releases newer than the tested ones may have different server requirements.
 
 Display the password privately in Termux:
 
@@ -218,9 +228,22 @@ Do not append `/api/info` or `/api` to the app URL. Use the password/manual opti
 
 ## 4. Keep it running: background and reboot
 
-### Background start and stop
+### Install the helper (recommended)
 
-> **Optional helper script:** This repo includes [`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) to manage the server with `start`, `stop`, `restart`, `status`, `logs`, and `doctor` instead of typing the commands below manually.
+[`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) manages the server with `start`, `stop`, `restart`, `status`, `logs [N]` and `doctor`. In Termux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/baliboyish/opencode-mobile-termux-tutorial/main/scripts/oc-ctl.sh \
+  -o "$HOME/bin/oc-ctl"
+chmod 700 "$HOME/bin/oc-ctl"
+"$HOME/bin/oc-ctl" docto
+```
+
+- `stop` waits until the server has really exited and releases the wake lock; `restart` fails loudly if the old process will not exit.
+- `server.log` is rotated above about 5 MB. The password is handed to curl on stdin, so it does not show up in `ps`.
+- Optional overrides (`PORT`, `PASSWORD_FILE`, `LOG_FILE`, `LAUNCHER`) go in `~/.config/oc-ctl.conf` (shell syntax). Useful if your older setup uses different paths.
+
+### Background start and stop without the helpe
 
 After the foreground test, press **Ctrl+C in that server terminal** to stop that foreground server. Then, in Termux:
 
@@ -252,20 +275,17 @@ You can leave the app or Termux screen: the **background server**, not an open T
 
 ### Auto-start when opening Termux (optional, no Termux:Boot needed)
 
-If you prefer not to install Termux:Boot, you can auto-start the server automatically whenever you open Termux by appending this block to `~/.bashrc`. It checks whether the server is already running first, so opening extra Termux tabs will not spawn duplicates.
+If you prefer not to install Termux:Boot, you can auto-start the server whenever you open Termux by appending this block to `~/.bashrc`. It uses `oc-ctl start`, which checks whether the server is already running, so opening extra Termux tabs will not spawn duplicates.
 
-**In Termux:**
+**In Termux** (requires the helper installed above):
 
 ```bash
 cat >> "$HOME/.bashrc" <<'EOF'
 
 # Auto-start OpenCode Mobile server when opening Termux (if not already running)
-if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-app-server" ]; then
-  if ! pgrep -f '[o]pencode serve --hostname 127[.]0[.]0[.]1 --port 4096' >/dev/null 2>&1; then
-    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
-    nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
-    echo "[oc-app-server] Auto-started in background."
-  fi
+if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-ctl" ]; then
+  # pgrep -x sshd >/dev/null 2>&1 || sshd   # uncomment if you use section 8
+  "$HOME/bin/oc-ctl" start >/dev/null 2>&1 || echo "[oc-ctl] auto-start failed; run: ~/bin/oc-ctl logs"
 fi
 EOF
 ```
@@ -284,8 +304,8 @@ After a phone reboot, simply open Termux once and the server will start automati
 mkdir -p "$HOME/.termux/boot"
 cat > "$HOME/.termux/boot/oc-app-server" <<'SCRIPT'
 #!/data/data/com.termux/files/usr/bin/sh
-termux-wake-lock
-nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
+# pgrep -x sshd >/dev/null 2>&1 || sshd   # uncomment if you use section 8
+"$HOME/bin/oc-ctl" start
 SCRIPT
 chmod 700 "$HOME/.termux/boot/oc-app-server"
 ```
@@ -346,6 +366,64 @@ This is a backup example, **not an automatic import or compatibility guarantee**
 - Keep the password file private. To rotate it, stop the server, deliberately replace the file with a new random secret, restart, and update the app.
 - Proot is a compatibility layer, **not a security sandbox**. The agent can access files exposed through the binds; review tool permissions.
 - AI assistance is optional. Ask it to **diagnose first**, explain commands, and request approval before migrating data or replacing a container. An agent prompt is not a guaranteed installer.
-- PC/Windows/Tailscale setup is outside this same-phone guide. See the [upstream app connection guide](https://github.com/beppe2880/opencode-mobile#connect-in-two-steps) for remote-server workflows.
+- If you enable SSH ([section 8](#8-optional-control-termux-from-a-laptop-over-tailscale-ssh)), use key-only authentication and keep it reachable only over Tailscale.
+- PC/Windows/Tailscale setup of the *OpenCode server* is outside this same-phone guide. See the [upstream app connection guide](https://github.com/beppe2880/opencode-mobile#connect-in-two-steps) for remote-server workflows.
+
+## 8. Optional: control Termux from a laptop over Tailscale (SSH)
+
+This lets you (or a tool running on your laptop) run commands in Termux remotely, for example `oc-ctl status`. Tailscale's built-in SSH server is not available on Android, so use Termux's OpenSSH on port **8022**. Both devices must be signed in to the same tailnet.
+
+**On the phone (Termux):**
+
+```bash
+pkg install -y openssh
+passwd      # temporary password, only needed to copy your key once
+sshd        # listens on port 8022
+```
+
+**On the laptop:** create a key and an SSH config entry. Use the phone's Tailscale IP (`tailscale status`) or its MagicDNS name. Termux ignores the SSH username.
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/termux_ed25519
+```
+
+```text
+# ~/.ssh/config
+Host termux
+    HostName <phone-tailscale-ip-or-name>
+    Port 8022
+    User termux
+    IdentityFile ~/.ssh/termux_ed25519
+    ServerAliveInterval 30
+```
+
+Copy the public key (asks for the temporary password once):
+
+```powershell
+# Windows PowerShell
+type $env:USERPROFILE\.ssh\termux_ed25519.pub | ssh termux "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
+```
+
+```bash
+# Linux/macOS
+ssh-copy-id -i ~/.ssh/termux_ed25519.pub -p 8022 termux@<phone-tailscale-ip-or-name>
+```
+
+Test: `ssh termux "uname -a; ~/bin/oc-ctl status"`.
+
+**Harden (turn off password login)** once key login works. In Termux:
+
+```bash
+mkdir -p "$PREFIX/etc/ssh/sshd_config.d"
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\n' \
+  > "$PREFIX/etc/ssh/sshd_config.d/10-key-only.conf"
+sshd -t && { pkill -x sshd; sshd; }
+```
+
+Open a **new** SSH session to confirm key login still works before closing your current one. To undo, delete that file and restart `sshd`.
+
+**Auto-start sshd:** uncomment the `sshd` line in the `~/.bashrc` and Termux:Boot snippets in [section 4](#4-keep-it-running-background-and-reboot). The phone and Termux must stay awake (battery set to Unrestricted), or the connection drops.
+
+**Revoke access:** remove the key's line from `~/.ssh/authorized_keys` on the phone, or run `pkill -x sshd`.
 
 References: [OpenCode V2 troubleshooting](https://opencode.ai/v2/docs/troubleshooting), [V2 CLI](https://opencode.ai/v2/docs/cli), [OpenCode Mobile](https://github.com/beppe2880/opencode-mobile), [proot-distro](https://github.com/termux/proot-distro).

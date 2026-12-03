@@ -19,8 +19,18 @@ Satu HP Android
 
 `127.0.0.1` berarti **HP ini**, bukan laptop. Panduan ini khusus server yang berjalan di HP yang sama.
 
+## Mulai cepat (TL;DR)
+
+1. Install Termux dan `proot-distro` ([2.1](#21-siapkan-termux)).
+2. Install OpenCode **2.0.27** di dalam Ubuntu ([2.2](#22-install-opencode-di-ubuntu)).
+3. Buat password server privat ([2.3](#23-buat-password-privat-yang-tetap)) dan launcher ([2.4](#24-buat-launcher-server)).
+4. Jalankan lalu pastikan `/api/info` menampilkan `2.0.27` ([2.5](#25-start-pertama-biarkan-error-terlihat)).
+5. Tambahkan server di app dan uji chat sungguhan ([bagian 3](#3-sambungkan-app-dan-uji-chat-sungguhan)).
+6. Pasang helper `oc-ctl` untuk start background, status, dan auto-start ([bagian 4](#4-agar-tetap-hidup-background-dan-reboot)).
+
 ## Pilih titik awalmu
 
+- **Ingin mengelola HP dari laptop?** Lihat [bagian 8](#8-opsional-kontrol-termux-dari-laptop-lewat-tailscale-ssh).
 - **Sudah punya server tetapi gagal connect?** Mulai dari [diagnosis](#1-diagnosis-sebelum-reinstall).
 - **Mulai dari nol atau sudah terbukti API native tidak kompatibel?** Ikuti [setup](#2-install-setup-hp-yang-telah-diuji).
 - **Dulu berhasil, sekarang reconnecting terus?** Baca [pemulihan](#5-reconnecting-dan-masalah-lain).
@@ -36,7 +46,7 @@ Satu HP Android
 
 Setup HP awal memakai Android 14, OpenCode Mobile **v0.17.0** (juga terverifikasi tetap berjalan setelah update ke **v0.20.0**), dan server OpenCode **2.0.27** di Ubuntu/proot. Build native yang gagal adalah **2.0.0-android-termux.2** dari [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
 
-Ini **pasangan versi yang pernah berhasil**, bukan klaim bahwa semua versi lain gagal atau build native tidak akan diperbarui. Lihat [rilis app](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) dan [versi schema yang dipatok](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). Kalau memakai rilis lain, cek kebutuhannya dahulu. Jumlah endpoint yang sama **tidak** membuktikan kompatibilitas penuh: schema respons, method HTTP, dan event streaming juga berpengaruh.
+Ini **pasangan versi yang pernah berhasil**, bukan klaim bahwa semua versi lain gagal atau build native tidak akan diperbarui. Lihat [rilis app terbaru yang diuji](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) dan, sebagai contoh, [versi schema yang dipatok v0.17.0](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). Rilis yang lebih baru dari yang diuji bisa mengubah kebutuhan server; cek tabel di atas dahulu. Jumlah endpoint yang sama **tidak** membuktikan kompatibilitas penuh: schema respons, method HTTP, dan event streaming juga berpengaruh.
 
 Perintah revisi di bawah memperjelas setup dan menaruh data di luar Ubuntu. Belum diuji ulang secara independen dari instalasi HP yang benar-benar bersih; lakukan checkpoint, jangan langsung menganggap sukses. Targetnya `proot-distro` yang mendukung `login --bind` dan Ubuntu di ARM64.
 
@@ -139,7 +149,7 @@ chmod 600 "$PASSWORD_FILE"
 
 Password yang sudah ada tidak dibuat ulang. Simpan secara privat. Username server yang diuji ini adalah `opencode`.
 
-### 2.4 Buat launcher server
+### 2.4 Buat launcher serve
 
 **Tempel seluruh blok di Termux.** Blok ini membuat file; tidak perlu membuka editor teks.
 
@@ -190,7 +200,7 @@ Checkpoint: JSON berisi `"version":"2.0.27"`. Kalau belum, baca output terminal 
 
 ## 3. Sambungkan app dan uji chat sungguhan
 
-Kalau belum terpasang, download APK dari [rilis v0.17.0 yang diuji](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0), lalu install di HP ini. Android mungkin meminta izin pemasangan APK dari browser/file manager. Jangan anggap rilis app lebih baru memiliki kebutuhan server yang sama.
+Kalau belum terpasang, download APK dari [rilis terbaru yang diuji v0.20.0](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) (v0.17.0 juga terverifikasi), lalu install di HP ini. Android mungkin meminta izin pemasangan APK dari browser/file manager. Rilis yang lebih baru dari yang diuji bisa punya kebutuhan server berbeda.
 
 Tampilkan password secara privat di Termux:
 
@@ -218,9 +228,22 @@ Jangan tambahkan `/api/info` atau `/api` ke URL app. Pilih opsi password/manual,
 
 ## 4. Agar tetap hidup: background dan reboot
 
-### Start background dan stop
+### Pasang helper (disarankan)
 
-> **Script helper opsional:** Repo ini menyertakan [`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) untuk mengelola server lewat `start`, `stop`, `restart`, `status`, `logs`, dan `doctor` tanpa mengetik perintah di bawah secara manual.
+[`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) mengelola server lewat `start`, `stop`, `restart`, `status`, `logs [N]`, dan `doctor`. Di Termux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/baliboyish/opencode-mobile-termux-tutorial/main/scripts/oc-ctl.sh \
+  -o "$HOME/bin/oc-ctl"
+chmod 700 "$HOME/bin/oc-ctl"
+"$HOME/bin/oc-ctl" docto
+```
+
+- `stop` menunggu sampai server benar-benar berhenti dan melepas wake lock; `restart` gagal dengan pesan jelas kalau proses lama tidak mau berhenti.
+- `server.log` dirotasi di atas sekitar 5 MB. Password diberikan ke curl lewat stdin sehingga tidak muncul di `ps`.
+- Override opsional (`PORT`, `PASSWORD_FILE`, `LOG_FILE`, `LAUNCHER`) ditaruh di `~/.config/oc-ctl.conf` (sintaks shell). Berguna kalau setup lamamu memakai path berbeda.
+
+### Start background dan stop tanpa helpe
 
 Sesudah uji foreground, tekan **Ctrl+C pada terminal server itu** untuk menghentikan server foreground. Lalu di Termux:
 
@@ -252,20 +275,17 @@ Kamu boleh meninggalkan layar app atau Termux: yang penting **server background*
 
 ### Auto-start saat membuka Termux (opsional, tanpa Termux:Boot)
 
-Kalau tidak ingin memasang Termux:Boot, kamu bisa membuat server otomatis menyala setiap kali Termux dibuka dengan menambahkan blok ini ke `~/.bashrc`. Script ini mengecek apakah server sudah berjalan terlebih dahulu, sehingga membuka tab Termux tambahan tidak akan membuat proses ganda.
+Kalau tidak ingin memasang Termux:Boot, kamu bisa membuat server otomatis menyala setiap kali Termux dibuka dengan menambahkan blok ini ke `~/.bashrc`. Blok ini memakai `oc-ctl start` yang mengecek apakah server sudah berjalan, sehingga membuka tab Termux tambahan tidak akan membuat proses ganda.
 
-**Di Termux:**
+**Di Termux** (butuh helper yang dipasang di atas):
 
 ```bash
 cat >> "$HOME/.bashrc" <<'EOF'
 
 # Auto-start OpenCode Mobile server saat membuka Termux (jika belum berjalan)
-if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-app-server" ]; then
-  if ! pgrep -f '[o]pencode serve --hostname 127[.]0[.]0[.]1 --port 4096' >/dev/null 2>&1; then
-    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
-    nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
-    echo "[oc-app-server] Auto-started in background."
-  fi
+if [[ $- == *i* ]] && [ -x "$HOME/bin/oc-ctl" ]; then
+  # pgrep -x sshd >/dev/null 2>&1 || sshd   # hapus tanda # kalau memakai bagian 8
+  "$HOME/bin/oc-ctl" start >/dev/null 2>&1 || echo "[oc-ctl] auto-start gagal; jalankan: ~/bin/oc-ctl logs"
 fi
 EOF
 ```
@@ -284,8 +304,8 @@ Setelah restart HP, cukup buka Termux sekali dan server otomatis menyala di back
 mkdir -p "$HOME/.termux/boot"
 cat > "$HOME/.termux/boot/oc-app-server" <<'SCRIPT'
 #!/data/data/com.termux/files/usr/bin/sh
-termux-wake-lock
-nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
+# pgrep -x sshd >/dev/null 2>&1 || sshd   # hapus tanda # kalau memakai bagian 8
+"$HOME/bin/oc-ctl" start
 SCRIPT
 chmod 700 "$HOME/.termux/boot/oc-app-server"
 ```
@@ -346,6 +366,64 @@ Ini contoh backup, **bukan import otomatis atau jaminan kompatibilitas**. DB kos
 - Jaga file password. Untuk rotasi, stop server, ganti file secara sengaja dengan rahasia acak baru, restart, lalu update app.
 - Proot adalah lapisan kompatibilitas, **bukan sandbox keamanan**. Agent bisa mengakses file yang diekspos lewat bind; review izin tool.
 - Bantuan AI opsional. Minta **diagnosis dahulu**, penjelasan perintah, dan persetujuan sebelum migrasi data atau mengganti container. Prompt agent bukan installer yang dijamin sukses.
-- Setup PC/Windows/Tailscale di luar scope panduan satu HP ini. Lihat [panduan koneksi upstream app](https://github.com/beppe2880/opencode-mobile#connect-in-two-steps) untuk server remote.
+- Kalau mengaktifkan SSH ([bagian 8](#8-opsional-kontrol-termux-dari-laptop-lewat-tailscale-ssh)), pakai autentikasi key saja dan biarkan hanya bisa dijangkau lewat Tailscale.
+- Setup *server OpenCode* di PC/Windows/Tailscale di luar scope panduan satu HP ini. Lihat [panduan koneksi upstream app](https://github.com/beppe2880/opencode-mobile#connect-in-two-steps) untuk server remote.
+
+## 8. Opsional: kontrol Termux dari laptop lewat Tailscale (SSH)
+
+Ini memungkinkan kamu (atau tool di laptop) menjalankan perintah di Termux dari jauh, misalnya `oc-ctl status`. SSH server bawaan Tailscale tidak tersedia di Android, jadi pakai OpenSSH di Termux pada port **8022**. Kedua perangkat harus login ke tailnet yang sama.
+
+**Di HP (Termux):**
+
+```bash
+pkg install -y openssh
+passwd      # password sementara, hanya untuk menyalin key sekali
+sshd        # mendengarkan di port 8022
+```
+
+**Di laptop:** buat key dan entri config SSH. Pakai IP Tailscale HP (`tailscale status`) atau nama MagicDNS-nya. Termux mengabaikan username SSH.
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/termux_ed25519
+```
+
+```text
+# ~/.ssh/config
+Host termux
+    HostName <ip-tailscale-hp-atau-nama>
+    Port 8022
+    User termux
+    IdentityFile ~/.ssh/termux_ed25519
+    ServerAliveInterval 30
+```
+
+Salin public key (meminta password sementara satu kali):
+
+```powershell
+# Windows PowerShell
+type $env:USERPROFILE\.ssh\termux_ed25519.pub | ssh termux "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
+```
+
+```bash
+# Linux/macOS
+ssh-copy-id -i ~/.ssh/termux_ed25519.pub -p 8022 termux@<ip-tailscale-hp-atau-nama>
+```
+
+Tes: `ssh termux "uname -a; ~/bin/oc-ctl status"`.
+
+**Perketat (matikan login password)** setelah login key berhasil. Di Termux:
+
+```bash
+mkdir -p "$PREFIX/etc/ssh/sshd_config.d"
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\n' \
+  > "$PREFIX/etc/ssh/sshd_config.d/10-key-only.conf"
+sshd -t && { pkill -x sshd; sshd; }
+```
+
+Buka sesi SSH **baru** untuk memastikan login key masih berhasil sebelum menutup sesi yang sedang berjalan. Untuk membatalkan, hapus file itu lalu restart `sshd`.
+
+**Auto-start sshd:** hapus tanda `#` pada baris `sshd` di snippet `~/.bashrc` dan Termux:Boot pada [bagian 4](#4-agar-tetap-hidup-background-dan-reboot). HP dan Termux harus tetap aktif (baterai diatur Unrestricted), kalau tidak koneksi putus.
+
+**Cabut akses:** hapus baris key itu dari `~/.ssh/authorized_keys` di HP, atau jalankan `pkill -x sshd`.
 
 Referensi: [troubleshooting OpenCode V2](https://opencode.ai/v2/docs/troubleshooting), [CLI V2](https://opencode.ai/v2/docs/cli), [OpenCode Mobile](https://github.com/beppe2880/opencode-mobile), [proot-distro](https://github.com/termux/proot-distro).
