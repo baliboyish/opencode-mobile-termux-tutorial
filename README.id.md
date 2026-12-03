@@ -28,7 +28,13 @@ Satu HP Android
 
 ## Versi teruji dan batasannya
 
-Setup HP awal memakai Android 14, OpenCode Mobile **v0.17.0**, dan server OpenCode **2.0.27** di Ubuntu/proot. Build native yang gagal adalah **2.0.0-android-termux.2** dari [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
+| OpenCode Mobile | Server OpenCode | Lingkungan | Status | Diuji |
+|---|---|---|---|---|
+| [`v0.20.0`](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) (terbaru) | `2.0.27` (Ubuntu/proot) | Android 14 (ARM64) | Berjalan normal | 2026-12 |
+| [`v0.17.0`](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) | `2.0.27` (Ubuntu/proot) | Android 14 (ARM64) | Berjalan normal | 2026-11 |
+| `v0.17.0` | `2.0.0-android-termux.2` (native) | Android 14 (ARM64) | Tidak kompatibel (`/api/info` 404) | 2026-11 |
+
+Setup HP awal memakai Android 14, OpenCode Mobile **v0.17.0** (juga terverifikasi tetap berjalan setelah update ke **v0.20.0**), dan server OpenCode **2.0.27** di Ubuntu/proot. Build native yang gagal adalah **2.0.0-android-termux.2** dari [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
 
 Ini **pasangan versi yang pernah berhasil**, bukan klaim bahwa semua versi lain gagal atau build native tidak akan diperbarui. Lihat [rilis app](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) dan [versi schema yang dipatok](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). Kalau memakai rilis lain, cek kebutuhannya dahulu. Jumlah endpoint yang sama **tidak** membuktikan kompatibilitas penuh: schema respons, method HTTP, dan event streaming juga berpengaruh.
 
@@ -213,6 +219,8 @@ Jangan tambahkan `/api/info` atau `/api` ke URL app. Pilih opsi password/manual,
 ## 4. Agar tetap hidup: background dan reboot
 
 ### Start background dan stop
+
+> **Script helper opsional:** Repo ini menyertakan [`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) untuk mengelola server lewat `start`, `stop`, `restart`, `status`, `logs`, dan `doctor` tanpa mengetik perintah di bawah secara manual.
 
 Sesudah uji foreground, tekan **Ctrl+C pada terminal server itu** untuk menghentikan server foreground. Lalu di Termux:
 

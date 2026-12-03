@@ -1,0 +1,59 @@
+name: Bug / Connection Issue
+description: Report a problem following this Termux + OpenCode Mobile guide
+title: "[Issue]: "
+labels: ["help wanted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security reminder:** Do **not** paste your `server-password`, `Authorization` headers, API keys, tokens, or full database files.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: OpenCode Mobile app version
+      placeholder: "e.g. v0.20.0"
+    validations:
+      required: true
+
+  - type: input
+    id: server_version
+    attributes:
+      label: OpenCode server version
+      placeholder: "e.g. 2.0.27"
+    validations:
+      required: true
+
+  - type: input
+    id: device_info
+    attributes:
+      label: Phone model & Android version
+      placeholder: "e.g. Pixel / Samsung / Xiaomi, Android 14 (ARM64)"
+    validations:
+      required: true
+
+  - type: input
+    id: server_url
+    attributes:
+      label: Server URL (without secrets)
+      placeholder: "e.g. http://127.0.0.1:4096"
+    validations:
+      required: true
+
+  - type: textarea
+    id: error_details
+    attributes:
+      label: Exact error message & authenticated HTTP status
+      description: Output of `curl -sS --user opencode "$SERVER_URL/api/info"` (redact any secrets) and exact error shown in the app.
+      placeholder: |
+        HTTP status: ...
+        App error: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted server logs (optional)
+      description: Last ~40 lines of `~/.local/share/opencode-mobile/server.log` with any secrets removed.
+      render: shell

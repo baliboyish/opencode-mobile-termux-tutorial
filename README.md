@@ -28,7 +28,13 @@ Same Android phone
 
 ## Tested versions and limits
 
-The original phone setup used Android 14, OpenCode Mobile **v0.17.0**, and OpenCode server **2.0.27** in Ubuntu/proot. The native build that failed was **2.0.0-android-termux.2** from [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
+| OpenCode Mobile | OpenCode Server | Environment | Status | Tested |
+|---|---|---|---|---|
+| [`v0.20.0`](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.20.0) (latest) | `2.0.27` (Ubuntu/proot) | Android 14 (ARM64) | Working | 2026-12 |
+| [`v0.17.0`](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) | `2.0.27` (Ubuntu/proot) | Android 14 (ARM64) | Working | 2026-11 |
+| `v0.17.0` | `2.0.0-android-termux.2` (native) | Android 14 (ARM64) | Incompatible (`/api/info` 404) | 2026-11 |
+
+The original phone setup used Android 14, OpenCode Mobile **v0.17.0** (also verified working after updating to **v0.20.0**), and OpenCode server **2.0.27** in Ubuntu/proot. The native build that failed was **2.0.0-android-termux.2** from [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
 
 This is a **known-working version pair**, not a claim that all other versions fail or that the native build will never be updated. See the [app release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) and its [pinned schema version](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). If using another app release, check its requirements first. Matching endpoint counts alone does **not** prove compatibility: response schemas, HTTP methods, and streaming events matter too.
 
@@ -213,6 +219,8 @@ Do not append `/api/info` or `/api` to the app URL. Use the password/manual opti
 ## 4. Keep it running: background and reboot
 
 ### Background start and stop
+
+> **Optional helper script:** This repo includes [`scripts/oc-ctl.sh`](scripts/oc-ctl.sh) to manage the server with `start`, `stop`, `restart`, `status`, `logs`, and `doctor` instead of typing the commands below manually.
 
 After the foreground test, press **Ctrl+C in that server terminal** to stop that foreground server. Then, in Termux:
 
