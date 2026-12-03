@@ -1,385 +1,321 @@
-# OpenCode on Your Phone — The Complete Termux + OpenCode Mobile Tutorial (For Dummies)
+# OpenCode Mobile on the same Android phone as Termux
 
-**Control your OpenCode coding sessions from your phone with a clean, elegant app — while the server runs on the phone itself (Termux), or on your laptop/desktop.**
+**Goal: run an OpenCode server through Termux, then chat with it in [OpenCode Mobile](https://github.com/beppe2880/opencode-mobile)—no PC and no root.**
 
-This tutorial was written from a real setup that was built and tested end to end — including an actual phone-reboot test. Follow the chapters in order and by the end, the **OpenCode Mobile** app on your phone will be connected to an OpenCode server, and you'll be able to watch, resume, and steer coding sessions from anywhere. The couch counts.
+[🇮🇩 Bahasa Indonesia](README.id.md)
 
-> **Too dumb to read?** Share this GitHub link to your favorite AI agent and ask it to guide you 😬
+![OpenCode Mobile showing a session running on the phone](images/opencode-mobile-session.jpg)
 
-![A live OpenCode session running on the phone, driven from the OpenCode Mobile app](images/opencode-mobile-session.jpg)
+The app is a client, not the server. Installing the APK alone does not start an OpenCode server or create a server password. Your AI provider login/API key is also **different from the server password**.
 
-*The end result: a live OpenCode session on the phone — no laptop involved — driven entirely from the OpenCode Mobile app.*
-
-> **Versions used in this tutorial**
-> - App: **OpenCode Mobile v0.17.0** (unofficial client by beppe2880) — API spec **2.0.27**
-> - Phone server: **OpenCode 2.0.27** inside proot Ubuntu (Termux)
-> - Bonus desktop server: OpenCode Desktop **2.3.2** (Chapter 8)
->
-> These version numbers matter. Half of this tutorial is about *matching versions* — read Chapter 2 before jumping anywhere.
-
-*🇮🇩 Versi Bahasa Indonesia: [README.id.md](README.id.md)*
-
----
-
-## Table of Contents
-
-- [Chapter 0 — The big picture](#chapter-0--the-big-picture)
-- [Chapter 1 — What you need](#chapter-1--what-you-need)
-- [Chapter 2 — Why the app says "Not found on the server"](#chapter-2--why-the-app-says-not-found-on-the-server)
-- [Chapter 3 — The easy way: let an agent build it for you](#chapter-3--the-easy-way-let-an-agent-build-it-for-you)
-- [Chapter 4 — The manual way: proot Ubuntu + OpenCode 2.0.27](#chapter-4--the-manual-way-proot-ubuntu--opencode-2027)
-- [Chapter 5 — Pairing the app](#chapter-5--pairing-the-app)
-- [Chapter 6 — Making it survive: auto-start, battery, start/stop](#chapter-6--making-it-survive-auto-start-battery-startstop)
-- [Chapter 7 — Troubleshooting](#chapter-7--troubleshooting)
-- [Chapter 8 — Bonus: a second server from your laptop/desktop via Tailscale](#chapter-8--bonus-a-second-server-from-your-laptopdesktop-via-tailscale)
-- [Chapter 9 — Security (do not skip)](#chapter-9--security-do-not-skip)
-- [Closing](#closing)
-
----
-
-## Chapter 0 — The big picture
-
-The OpenCode Mobile app is just a **remote control**. It needs an engine: an OpenCode server running somewhere. This tutorial installs that engine in two places:
-
-```
-┌──────────────────────────────────────────────────────────────┐
-│ Your phone                                                   │
-│                                                              │
-│  OpenCode Mobile app ──► 127.0.0.1:4096                      │
-│                              │                               │
-│                     ┌────────▼─────────────┐                 │
-│                     │ proot Ubuntu (Termux)│                 │
-│                     │ OpenCode 2.0.27      │                 │
-│                     └──────────────────────┘                 │
-│                                                              │
-│  (Bonus, Chapter 8) the same app can also point to:          │
-│  Laptop/Desktop ──► http://<laptop-tailscale-ip>:4096        │
-│                     OpenCode Desktop 2.3.2                   │
-└──────────────────────────────────────────────────────────────┘
+```text
+Same Android phone
+  OpenCode Mobile → http://127.0.0.1:4096
+                           ↓
+                OpenCode server in Ubuntu/proot
+                           ↓
+                        Termux
 ```
 
-Why does the server need proot Ubuntu instead of plain Termux OpenCode? That is the core problem — see Chapter 2. But first, gather your ingredients.
+`127.0.0.1` means **this phone**, not a laptop. This guide is specifically for a server on the same phone.
 
----
+## Choose your starting point
 
-## Chapter 1 — What you need
+- **Already have a server, but cannot connect?** Start with [diagnosis](#1-diagnose-before-reinstalling).
+- **Starting from scratch, or confirmed an incompatible native server?** Follow [setup](#2-install-the-tested-phone-setup).
+- **Previously connected, now stuck reconnecting?** Follow [recovery](#5-reconnecting-and-other-problems).
+- **Want old sessions too?** Read [migration precautions](#6-optional-old-sessions-and-backups) only after the new connection works.
 
-1. **An Android phone** (this tutorial was tested on Android 14, no root).
-2. **Termux** — install from [F-Droid](https://f-droid.org/packages/com.termux/) or [GitHub Releases](https://github.com/termux/termux-app/releases).
-   ⚠️ **Important:** every Termux add-on (Termux:Boot, Termux:API, etc.) must come from the **same source** as your Termux, because their digital signatures must match. Termux from F-Droid → add-ons from F-Droid. If Android refuses to install an add-on with a *signature/conflict* error, this is why.
-3. **OpenCode Mobile** — download from the official repo:
-   - Repo: https://github.com/beppe2880/opencode-mobile
-   - v0.17.0 release: https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0
-4. **OpenCode inside Termux** (the standard install, e.g. the community guysoft build) — this is the fuel for Chapter 3. If you already have OpenCode running in Termux, you already hold the main ingredient of this tutorial.
-5. **Termux:Boot** — for Chapter 6, from the same source as your Termux (e.g. [F-Droid](https://f-droid.org/packages/com.termux.boot/)).
-6. Optional but highly recommended: **Tailscale** on your phone and laptop (for Chapter 8).
+## Tested versions and limits
 
----
+The original phone setup used Android 14, OpenCode Mobile **v0.17.0**, and OpenCode server **2.0.27** in Ubuntu/proot. The native build that failed was **2.0.0-android-termux.2** from [guysoft/opencode-termux](https://github.com/guysoft/opencode-termux).
 
-## Chapter 2 — Why the app says "Not found on the server"
+This is a **known-working version pair**, not a claim that all other versions fail or that the native build will never be updated. See the [app release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) and its [pinned schema version](https://github.com/beppe2880/opencode-mobile/blob/v0.17.0/tools/api-gen/package.json). If using another app release, check its requirements first. Matching endpoint counts alone does **not** prove compatibility: response schemas, HTTP methods, and streaming events matter too.
 
-This is the first trap almost everyone hits, and the cause is **not** a wrong password.
+The revised commands below make setup explicit and keep data outside Ubuntu. They have not yet been independently retested from a clean phone install; do the checkpoints rather than assuming success. They target `proot-distro` versions supporting `login --bind` and Ubuntu on ARM64.
 
-OpenCode Mobile v0.17.0 checks the server's identity through this endpoint:
+## 1. Diagnose before reinstalling
 
-```
-GET /api/info
-```
+**Run these commands in Termux, not in an Ubuntu shell.** If your prompt is an Ubuntu shell, run `exit` first. Do not reinstall Ubuntu or delete databases while diagnosing.
 
-That endpoint belongs to API spec **2.0.27**. The problem: the common native Termux build of OpenCode (the guysoft build) is version **2.0.0** — it only has the old `/api/server` endpoint, and `/api/info` **does not exist on it (404)**. The app translates that 404 into this message:
-
-> **"Not found on the server"**
-
-Check your old server yourself:
+If you already use native OpenCode, check:
 
 ```bash
+opencode --version
 opencode service status
-# → http://127.0.0.1:28570  (version 2.0.0-android-termux.2)
-
-curl -s http://127.0.0.1:28570/api/server   # → 200, the server is alive
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:28570/api/info
-# → 404  ← this is the culprit
 ```
 
-The hard conclusions:
+Use the URL actually printed by your service, or the URL of your manually started server. **4096 is this guide's port; 28570 was one device's old service port, not a universal default.** Native service commands do not manage the separate Ubuntu `serve` process created below.
 
-- **Downgrading the app doesn't help** — every app release uses `/api/info`.
-- **Upgrading the native Termux build isn't available** — the newest native build is still 2.0.0.
-- **The spec must match.** App v0.17.0 = 118 API paths. The right server must provide those 118 paths (exactly, or a superset like in Chapter 8).
-
-So the fix: run **OpenCode 2.0.27** — and since there is no native build of it, we run it inside **proot Ubuntu** in Termux. Sounds like a lot, and it kind of is — which is why Chapter 3 exists.
-
----
-
-## Chapter 3 — The easy way: let an agent build it for you
-
-Already have OpenCode running in Termux? Then you have an *agent* that can build all of this for you. This is the method the author of this tutorial used, and it worked.
-
-1. Open Termux and run:
-
-   ```bash
-   opencode
-   ```
-
-2. Paste the app repo link, then say exactly this:
-
-   ```
-   hi installed this app on my phone - and I want to login - provide me with correct url and password to login
-   ```
-
-3. That's it. The agent will diagnose the version mismatch, install proot Ubuntu, install OpenCode 2.0.27, migrate your session database, create a password, and hand you the correct URL + username + password to log in with in the app.
-
-Your only job is to **supervise and read its report** — especially:
-- Write down the URL, username, and password it gives you.
-- Make sure the server binds to `127.0.0.1` only (see Chapter 9).
-- Ask it to write a handover document, so you (and any other AI helping you) know exactly what got installed on your phone.
-
-If you're the type who wants to understand every step — or your agent gives up halfway — the manual route is Chapter 4.
-
----
-
-## Chapter 4 — The manual way: proot Ubuntu + OpenCode 2.0.27
-
-> The short version: install Ubuntu in Termux with proot-distro → install OpenCode **2.0.27** inside it → (optional) migrate your session database from the old server → create start/stop scripts with a fixed password → run the server on `127.0.0.1:4096`.
-
-### 4.1 Install Ubuntu in Termux
+Test your actual server URL:
 
 ```bash
-pkg update && pkg install proot-distro
+SERVER_URL='http://127.0.0.1:4096'  # change if your server uses another port
+curl -sS --connect-timeout 3 --max-time 10 \
+  -o /dev/null -w 'HTTP %{http_code}\n' "$SERVER_URL/api/info"
+```
+
+| Result | Meaning | Next action |
+|---|---|---|
+| `000` plus a curl error | No HTTP response; not an HTTP status code | Check URL, port, server process, and log. Do not assume a password problem. |
+| `401` without credentials | A server is responding and requests authentication | Retry with your server password below. This alone does not identify its version. |
+| `200` | Something responded successfully | Inspect the response and confirm it is OpenCode and the expected version. |
+| `404` | This URL/endpoint is not available | Confirm the server, base URL, and API version, with authentication if required. |
+
+Authenticated check (curl prompts for the password; do not paste it into an issue):
+
+```bash
+curl -sS --connect-timeout 3 --max-time 10 \
+  --user opencode "$SERVER_URL/api/info"
+```
+
+- **401 with the correct username:** verify the server password; it may have changed after a restart.
+- **200 with version information:** do not reinstall. Recheck the app's saved URL/password and test a chat.
+- **404 on the intended OpenCode server:** check compatibility. In our case, native `2.0.0-android-termux.2` provided `/api/server` but not `/api/info`, which app v0.17.0 probes. This produced **“Not found on the server.”** An authenticated request to `/api/server` helped identify that older API.
+
+A 404 elsewhere does not necessarily mean this exact version mismatch. A reachable `/api/info` does not prove that every app feature works.
+
+## 2. Install the tested phone setup
+
+Use this route if you need a new server or have confirmed the native API is incompatible. **No pre-existing native OpenCode installation or AI agent is required.** Proot lets the Linux server run inside Ubuntu through Termux; it does not replace Android or require root.
+
+**Already followed an earlier edition of this guide?** Do not paste over an existing `~/bin/oc-app-server` or boot hook. Back up those files and your existing server data first, and plan a deliberate switch with the old server stopped. This edition uses a different data directory and password file; your old sessions/password do not automatically appear there.
+
+### 2.1 Prepare Termux
+
+Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) or [Termux GitHub releases](https://github.com/termux/termux-app/releases). Add-ons must have a compatible signature; using the same distribution source avoids signature conflicts. Allow several GB of free space. The original installed environment occupied about 1.7 GB; download size is not the same as installed size.
+
+**In Termux:**
+
+```bash
+pkg update
+pkg install -y proot-distro curl procps
+mkdir -p "$HOME/bin" "$HOME/.local/share/opencode-mobile"
 proot-distro install ubuntu
 ```
 
-The Ubuntu rootfs is about 1.7 GB. Be patient — this is the biggest download in the tutorial.
+If Ubuntu is already installed, **do not remove it**. Continue with the existing container after checking its contents, or use a separate container with instructions appropriate to your `proot-distro` version.
 
-### 4.2 Install OpenCode 2.0.27 inside Ubuntu
+### 2.2 Install OpenCode inside Ubuntu
 
-Enter Ubuntu, then install with the version **pinned**:
+**Enter Ubuntu from Termux:**
 
 ```bash
 proot-distro login ubuntu
-curl -fsSL https://opencode.ai/v2/install | bash -s -- --version 2.0.27 --no-modify-path
-export PATH="$HOME/.opencode/bin:$PATH"
-opencode --version   # must say: 2.0.27
+```
+
+**Now inside Ubuntu:**
+
+```bash
+apt-get update
+apt-get install -y curl ca-certificates unzip git ripgrep
+set -o pipefail
+curl -fsSL https://opencode.ai/v2/install | bash -s -- \
+  --version 2.0.27 --no-modify-path
+/root/.opencode/bin/opencode --version
 exit
 ```
 
-⚠️ Don't just install the latest version. App v0.17.0's partner is 2.0.27. (If the app moves to a new spec later, adjust this number — see Chapter 7.)
+Checkpoint: the absolute binary path must report **2.0.27**. If installation fails, stop here and read its error. Use the **`/v2/install`** installer for this V2 setup, not the V1 installer. Explicit paths prevent accidentally running Termux's older binary through an inherited PATH.
 
-### 4.3 (Optional) Migrate your sessions from the old server
+### 2.3 Create a private, persistent password
 
-If you have sessions on the old native server and want to bring them along, back up its database **while the old server is still running** (online-safe):
+**Back in Termux:**
 
 ```bash
-# in Termux (not inside proot)
-sqlite3 ~/.local/share/opencode/opencode.db ".backup ~/.local/share/opencode/ocm-migrate.db"
+umask 077
+PASSWORD_FILE="$HOME/.local/share/opencode-mobile/server-password"
+if [ ! -s "$PASSWORD_FILE" ]; then
+  head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$PASSWORD_FILE"
+fi
+chmod 600 "$PASSWORD_FILE"
 ```
 
-Then place that snapshot as the new server's database inside the rootfs:
+This does not regenerate an existing password. Keep it private. Username for this tested server is `opencode`.
+
+### 2.4 Create the server launcher
+
+**Paste the entire block into Termux.** It creates the file; you do not need a text editor.
 
 ```bash
-proot-distro login ubuntu -- env -i HOME=/root PATH=/usr/bin:/bin bash -lc '
-  D=/root/.local/share/opencode
-  mkdir -p "$D"
-  rm -f "$D"/opencode.db "$D"/opencode.db-shm "$D"/opencode.db-wal
-  cp /data/data/com.termux/files/home/.local/share/opencode/ocm-migrate.db "$D/opencode.db"'
-```
-
-The database will be migrated automatically by the 2.0.27 server on first run.
-
-### 4.4 Create the start / stop / shell scripts
-
-These three small scripts in `~/bin/` are how you'll operate your server from now on. **Replace `YOUR_PASSWORD` with a random password of your own** (a good format: 24 hex characters — generate one with `openssl rand -hex 12` in Termux).
-
-`~/bin/oc-app-server` — starts the server:
-
-```bash
+cat > "$HOME/bin/oc-app-server" <<'SCRIPT'
 #!/data/data/com.termux/files/usr/bin/bash
-export OPENCODE_SERVER_PASSWORD="YOUR_PASSWORD"
-export OPENCODE_SERVER_USERNAME="opencode"
-proot-distro login ubuntu -- env \
-  OPENCODE_SERVER_PASSWORD="$OPENCODE_SERVER_PASSWORD" \
-  OPENCODE_SERVER_USERNAME="$OPENCODE_SERVER_USERNAME" \
-  HOME=/root PATH=/root/.opencode/bin:/usr/bin:/bin \
-  bash -lc 'cd /data/data/com.termux/files/home && opencode serve --port 4096 --hostname 127.0.0.1' \
-  >> ~/.local/share/opencode/app-server.log 2>&1
+set -eu
+BASE="$HOME/.local/share/opencode-mobile"
+mkdir -p "$BASE/data" "$BASE/config" "$BASE/state"
+if [ ! -s "$BASE/server-password" ]; then
+  echo 'Missing server-password. Complete setup step 2.3 first.' >&2
+  exit 1
+fi
+exec proot-distro login --bind "$BASE:/oc-mobile" \
+  --bind "$HOME:/termux-home" ubuntu -- env -i \
+  HOME=/root TERM=xterm-256color \
+  PATH=/root/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+  XDG_DATA_HOME=/oc-mobile/data \
+  XDG_CONFIG_HOME=/oc-mobile/config \
+  XDG_STATE_HOME=/oc-mobile/state \
+  OPENCODE_SERVER_PASSWORD="$(cat "$BASE/server-password")" \
+  bash -lc 'cd /termux-home && exec /root/.opencode/bin/opencode serve --hostname 127.0.0.1 --port 4096'
+SCRIPT
+chmod 700 "$HOME/bin/oc-app-server"
 ```
 
-`~/bin/oc-app-stop` — stops the server:
+This setup deliberately uses **new, separate data**. It does not touch the old native database or an existing Ubuntu OpenCode database. Data/config/state live under Termux's `~/.local/share/opencode-mobile/`, explicitly bound into Ubuntu as `/oc-mobile`. Projects in Termux home are available as `/termux-home`. Tools run in **Linux/proot**, not a native Termux shell.
+
+### 2.5 First start: keep errors visible
+
+**In Termux:**
 
 ```bash
-#!/data/data/com.termux/files/usr/bin/bash
-pkill -f "opencode serve --port 4096" 2>/dev/null
-echo "server stopped"
+"$HOME/bin/oc-app-server"
 ```
 
-`~/bin/oc-app-shell` — enter Ubuntu with the right environment (for maintenance / `opencode auth login`):
+Leave this terminal running. Expect a listening message for `http://127.0.0.1:4096`. If the port is occupied, inspect the existing server instead of launching another one. If `--bind` is rejected, check `proot-distro login --help`; do not bypass persistent storage silently.
+
+**Open another Termux session** and verify:
 
 ```bash
-#!/data/data/com.termux/files/usr/bin/bash
-proot-distro login ubuntu -- env HOME=/root PATH=/root/.opencode/bin:/usr/bin:/bin bash "$@"
+curl -sS --connect-timeout 3 --max-time 10 \
+  --user "opencode:$(cat "$HOME/.local/share/opencode-mobile/server-password")" \
+  http://127.0.0.1:4096/api/info
 ```
 
-Make them executable, and guard the start script — your password lives in it:
+Checkpoint: JSON containing `"version":"2.0.27"`. If not, inspect the first terminal's output. Do not proceed until it succeeds.
+
+## 3. Connect the app and test a real chat
+
+If not installed yet, download the APK from the [tested v0.17.0 release](https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0) and install it on this phone. Android may ask you to allow APK installation from your browser/file manager. Do not assume a newer app release has the same server requirements.
+
+Display the password privately in Termux:
 
 ```bash
-chmod 700 ~/bin/oc-app-server ~/bin/oc-app-stop ~/bin/oc-app-shell
-mkdir -p ~/.local/share/opencode
+cat "$HOME/.local/share/opencode-mobile/server-password"
+echo
 ```
 
-### 4.5 Start it and verify
+In **OpenCode Mobile → add server manually**, enter:
+
+| Field | Value |
+|---|---|
+| Server URL | `http://127.0.0.1:4096` |
+| Username, if shown | `opencode` |
+| Password | The value displayed above—not your GitHub or AI provider password |
+
+Do not append `/api/info` or `/api` to the app URL. Use the password/manual option rather than a single-use pairing-code option. QR pairing is unnecessary for this same-phone flow.
+
+1. Save and wait for the session list. An empty list is **normal for this new data directory**.
+2. Create a session; select an available model. If authentication/billing is required, configure that provider separately. Free-model availability can change.
+3. Send a harmless prompt such as **“Reply with OK; do not run tools.”**
+4. Confirm that a response arrives and live updates work.
+
+**Success means a working chat, not just a Connected label.** A model quota, provider login, or billing error is not automatically a server connection problem.
+
+## 4. Keep it running: background and reboot
+
+### Background start and stop
+
+After the foreground test, press **Ctrl+C in that server terminal** to stop that foreground server. Then, in Termux:
 
 ```bash
-nohup ~/bin/oc-app-server >/dev/null 2>&1 &
-sleep 10
-
-# without a password → must be 401
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4096/api/info
-
-# with the password → must show version 2.0.27
-curl -s -u opencode:YOUR_PASSWORD http://127.0.0.1:4096/api/info
-# → {"version":"2.0.27", ...}
+termux-wake-lock
+nohup "$HOME/bin/oc-app-server" \
+  >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
 ```
 
-If both checks pass, your server is ready to pair with the app.
-
----
-
-## Chapter 5 — Pairing the app
-
-1. Open **OpenCode Mobile**.
-2. Choose to add a server manually, and fill in:
-   - **URL:** `http://127.0.0.1:4096`
-   - **Username:** `opencode`
-   - **Password:** the password you created in Chapter 4.4
-3. Save. The status must turn **Connected**, and your sessions (including migrated ones) appear in the list.
-
-Congratulations — the remote control is now talking to the engine. Now make it last.
-
----
-
-## Chapter 6 — Making it survive: auto-start, battery, start/stop
-
-This server lives inside Termux. Which means: **if the Termux process dies, the server dies with it** — and the app cannot start it by itself. This chapter is the difference between a setup that "connected once" and a setup you can rely on daily. Every point here passed a **real phone-reboot test**.
-
-### 6.1 The daily commands worth memorizing
+Run this **once**, not repeatedly while waiting for startup. Verify with the authenticated curl from step 2.5; retry after a few seconds if still starting. Check the log on failure:
 
 ```bash
-# start the server (this one line is the key)
-nohup ~/bin/oc-app-server >/dev/null 2>&1 &
-
-# stop the server
-~/bin/oc-app-stop
-
-# check whether the server is alive — without opening the app
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4096/api/info
-# 401 = ALIVE (it's asking for a password — that's good) · 000 = DEAD
+tail -n 40 "$HOME/.local/share/opencode-mobile/server.log"
 ```
 
-### 6.2 What kills the server (avoid these)
+To stop **only the manual server command used in this guide**:
 
-- **Swipe-closing Termux from recents** → the Termux process dies → the server dies.
-- **Force-stopping Termux** (from Settings, or the EXIT button in Termux's notification) → same, total death.
-- Closing the OpenCode TUI view (`Ctrl+C`) is **safe** — only the view dies, the server keeps running.
+```bash
+if pkill -f '[o]pencode serve --hostname 127[.]0[.]0[.]1 --port 4096'; then
+  echo 'Stop signal sent; check that the server is no longer reachable.'
+else
+  echo 'No matching process found; nothing stopped.'
+fi
+```
 
-If the server dies from any of the above: open Termux, run the `nohup` line from 6.1, wait ±10 seconds, and the app reconnects by itself.
+This pattern depends on the launcher command remaining unchanged. It is not a general command to stop every OpenCode installation. Verify afterward; do not run it to troubleshoot an otherwise healthy server.
 
-### 6.3 Auto-start after reboot: Termux:Boot
+You can leave the app or Termux screen: the **background server**, not an open TUI, is what matters. Force-stopping Termux kills its processes. Swiping it from recents may kill them depending on the ROM. Closing an unrelated TUI is different from pressing Ctrl+C on a foreground `serve` process.
 
-1. Install **Termux:Boot** from the same source as your Termux (Chapter 1), then **open the app once** — that one open is what activates it.
-2. Create the hook file `~/.termux/boot/oc-app-server`:
+### Battery settings and optional Termux:Boot
 
-   ```bash
-   #!/data/data/com.termux/files/usr/bin/sh
-   termux-wake-lock
-   nohup ~/bin/oc-app-server >/dev/null 2>&1 &
-   ```
+- Set **Settings → Apps → Termux → Battery → Unrestricted / allow background activity** (names vary by manufacturer).
+- A wake lock helps prevent sleep-related interruption; it does not guarantee Android will never kill the process and may increase battery use.
+- For boot startup, install [Termux:Boot](https://f-droid.org/packages/com.termux.boot/) from a compatible source and **open it once**.
 
-3. Make it executable: `chmod +x ~/.termux/boot/oc-app-server`
+**In Termux:**
 
-### 6.4 Tame the battery saver
+```bash
+mkdir -p "$HOME/.termux/boot"
+cat > "$HOME/.termux/boot/oc-app-server" <<'SCRIPT'
+#!/data/data/com.termux/files/usr/bin/sh
+termux-wake-lock
+nohup "$HOME/bin/oc-app-server" >> "$HOME/.local/share/opencode-mobile/server.log" 2>&1 &
+SCRIPT
+chmod 700 "$HOME/.termux/boot/oc-app-server"
+```
 
-In your phone's Settings:
+Reboot, unlock the phone, wait, and check the API and a chat. Some ROMs need additional auto-launch permission or opening Termux once. **Opening Termux alone is not a universal guarantee that the hook ran.** If startup fails, inspect the log and use the manual background command after confirming no server is running.
 
-- **Apps → Termux → Battery → Unrestricted** (on OxygenOS: turn ON **Allow background activity**; leave "Allow foreground activity" on too).
-- Lock Termux in recents (the padlock icon) so the system doesn't casually swipe it away.
+## 5. Reconnecting and other problems
 
-### 6.5 The reboot test (do it once, so you trust it)
-
-Restart your phone. After it boots, **open Termux once** — on many ROMs (OxygenOS included), the Termux process fully "wakes up" when you open the app, and the boot-hook server needs that. Wait ±1–5 minutes (a proot start right after boot is genuinely slow), then open OpenCode Mobile: it should be **Connected on its own, without you running a single command**.
-
-The final formula is simple: **after a reboot → open Termux once → the app connects.**
-
----
-
-## Chapter 7 — Troubleshooting
-
-| Symptom | Cause | Fix |
+| Symptom | What to check | Next step |
 |---|---|---|
-| App: *"Not found on the server"* | You're pointing at the 2.0.0 server (port 28570), or another version without `/api/info` | Make sure the URL is `:4096`; `curl .../api/info` must answer with a version that matches the app |
-| App: *Cannot reach the server* / Connection refused | The 4096 server is dead | Run the `nohup` line from Chapter 6.1 |
-| 401 Unauthorized | Wrong password | Check `OPENCODE_SERVER_PASSWORD` in `~/bin/oc-app-server`; match it with the app |
-| No connection after a reboot | Termux:Boot missing / hook didn't run / Termux not opened yet | Chapter 6.3 + open Termux once (Chapter 6.5) |
-| Server dies by itself mid-day | Killed by the battery saver / swiped away | Chapter 6.4; lock Termux in recents |
-| App connects but chat errors | No provider credential yet | `~/bin/oc-app-shell` → `opencode auth login` (use your own API key), or use the built-in free `opencode` models |
-| Old sessions don't show up | Database not migrated | Chapter 4.3 |
-| App updated, suddenly incompatible again | The app moved to a new spec (e.g. 2.3.2) | Upgrade the server to the app's spec version: back up the DB first, then inside proot: `curl -fsSL https://opencode.ai/v2/install \| bash -s -- --version <target-version> --no-modify-path`, restart the server |
-| Want to check spec compatibility | — | Compare the app repo's `api/openapi.json` (at its version tag) with your server's `/openapi.json`: every app path must exist on the server |
+| “Not found on the server” | Authenticated `/api/info`, actual server version/base URL | Use the intended server; use the tested version pair if the native API is incompatible. |
+| Timeout, refused, or curl `000` | Actual URL/port, foreground output or `server.log` | Fix the reported startup error; start once if stopped. |
+| `401` with credentials | Password file versus saved app password | Correct the app credentials. A 401 without credentials is expected. |
+| Reconnecting; authenticated API also fails | Process, log, battery settings | Resolve server/startup failure first. |
+| Reconnecting; authenticated `/api/info` works | Saved app credentials/version, live event connection, VPN/proxy changes | Reopen the app and retry; collect app error and server log if persistent. API reachability alone does not test SSE/WebSocket. |
+| `container 'ubuntu' is not installed` | `proot-distro list`; check the container name and storage | Container is missing/unrecognized. Investigate before reinstalling. Normal reboot should not delete it. |
+| Chat fails but app stays connected | Provider/model error text | Address provider auth, availability, quota or billing—not Ubuntu reinstall. |
+| No old sessions | Separate data directory or wrong server | New data is intentional. Do not overwrite its DB; see section 6. |
+| Port already in use | Existing foreground/background server | Verify the existing one. Do not repeatedly start another. |
 
----
+If Ubuntu really must be recreated, first back up the external data, reinstall Ubuntu/OpenCode, then reuse the launcher and password. **Do not delete `~/.local/share/opencode-mobile`.** This storage survives container removal, but not Termux app-data clearing/uninstallation or loss of the phone; keep a separate backup too. Do not downgrade a server against a database already migrated by a newer version.
 
-## Chapter 8 — Bonus: a second server from your laptop/desktop via Tailscale
+For an issue, include: app version, server version, phone/Android version, exact error, URL **without secrets**, authenticated HTTP status, and relevant redacted log lines. Never post password files, authorization headers, tokens, or full databases.
 
-The app supports **multiple saved servers**. If you run OpenCode Desktop on a laptop, you can add it as a second server and steer desktop work from your phone.
+## 6. Optional: old sessions and backups
 
-The principle is the same — **the spec must match** — but the news is good: OpenCode Desktop 2.3.2 provides **142 paths**, a full superset of the 118 paths app v0.17.0 needs (verified: 0 missing). So even the older app connects fine to the newer desktop.
+**Get a new chat working first. Migration is not required to connect.**
 
-Short version (Windows):
+The old native build in our case used `opencode-android-termux.db`, not `opencode.db`. Database names/paths vary by build and channel. Confirm the actual source; never choose the first `*.db` automatically. Newer CLIs may support `opencode debug paths db`; check your installed version's help.
 
-1. Take the CLI binary from your desktop install, e.g. `%APPDATA%\ai.opencode.desktop\cli\2.3.2-x64\opencode-cli.exe`. (Don't use an old npm CLI if you have one — the 1.x line's database is incompatible with the 2.x line.)
-2. Prepare a dedicated folder with a **separate data home**, so this server's session database doesn't collide with the desktop app's database:
+Before any migration:
 
-   ```bat
-   set OPENCODE_SERVER_PASSWORD=YOUR_NEW_PASSWORD
-   set OPENCODE_SERVER_USERNAME=opencode
-   set XDG_DATA_HOME=C:\path\to\server-folder\data
-   set XDG_CONFIG_HOME=C:\path\to\server-folder\config
-   opencode-cli.exe serve --port 4096 --hostname <LAPTOP-TAILSCALE-IP>
-   ```
+1. Identify source and destination versions and DB paths.
+2. Back up the source with SQLite's `.backup` (online-safe) or a supported export. Do **not** copy only a live `.db` and ignore its WAL.
+3. Check that the source exists **before** opening it with sqlite3: sqlite3 otherwise creates an empty file.
+4. Stop the destination server; back up its existing data, config, and state. Do not erase its DB/WAL files or overwrite new sessions.
+5. Check version-specific migration support, preferably on a disposable copy. Confirm session counts and usable chats afterward. Never assume newer DBs can be read by older binaries.
 
-3. Make it stick: wrap the above in a `.cmd` script with an auto-restart loop, and register it as a **Scheduled Task** that runs at logon (turn off "stop if on batteries" if your laptop is often unplugged).
-4. In the app, add a new server:
-   - **URL:** `http://<LAPTOP-TAILSCALE-IP>:4096`
-   - **Username:** `opencode`
-   - **Password:** your new password from step 2
+Illustrative source backup, **only after verifying the path**, in Termux (`pkg install sqlite` if needed):
 
-Why bind to the Tailscale IP instead of `0.0.0.0`? Because then your server is reachable only through your own Tailscale network (encrypted, from anywhere) — not exposed to your local Wi-Fi, let alone the internet. The database separation has one consequence: your old desktop-app sessions won't show up on the phone, but new sessions you start from the phone **really run on the laptop**.
+```bash
+SRC="$HOME/.local/share/opencode/opencode-android-termux.db"
+if [ -f "$SRC" ]; then
+  BACKUP="$HOME/native-opencode-$(date +%Y%m%d-%H%M%S).db"
+  sqlite3 "$SRC" ".backup '$BACKUP'"
+  sqlite3 -readonly "$BACKUP" 'PRAGMA integrity_check;'
+else
+  echo 'Source DB not found. Stop and locate the real database.'
+fi
+```
 
----
+This is a backup example, **not an automatic import or compatibility guarantee**. A valid empty DB can pass integrity checks; also verify expected sessions using the source version's schema/export.
 
-## Chapter 9 — Security (do not skip)
+## 7. Security and scope
 
-- **The phone server binds to `127.0.0.1` only.** Never change it to `0.0.0.0`, and never forward port 4096 to the internet. Anyone who can reach that port faces exactly one password.
-- For cross-device access, **use Tailscale/WireGuard** (like Chapter 8), not port exposure.
-- The server password is stored in plaintext in the start script (`chmod 700`). Treat that file — and **any screenshot that shows your password** — as a secret. Don't upload a handover document that still contains your real password anywhere public. (Yes, this line is written from experience.)
-- To change the password: edit `OPENCODE_SERVER_PASSWORD` in the script, restart the server, and update the app too.
-- proot is a compatibility layer, **not** a security sandbox.
+- Bind the phone server to **127.0.0.1**, not `0.0.0.0`; do not forward its port to the internet.
+- Loopback is not app isolation: other local apps may reach the listener. Keep authentication enabled.
+- Keep the password file private. To rotate it, stop the server, deliberately replace the file with a new random secret, restart, and update the app.
+- Proot is a compatibility layer, **not a security sandbox**. The agent can access files exposed through the binds; review tool permissions.
+- AI assistance is optional. Ask it to **diagnose first**, explain commands, and request approval before migrating data or replacing a container. An agent prompt is not a guaranteed installer.
+- PC/Windows/Tailscale setup is outside this same-phone guide. See the [upstream app connection guide](https://github.com/beppe2880/opencode-mobile#connect-in-two-steps) for remote-server workflows.
 
----
-
-## Closing
-
-Recap of your journey, if you made it here with the app showing **Connected**:
-
-1. You know why "Not found on the server" appears (spec mismatch, not a wrong password).
-2. You have an OpenCode 2.0.27 server in proot Ubuntu, with your old sessions migrated.
-3. You can start, stop, and check it with three short commands.
-4. It auto-starts after a reboot (just open Termux once), and the battery saver no longer kills it.
-5. Bonus: your laptop/desktop can be steered from the same phone, too.
-
-**Important links**
-- OpenCode Mobile (the app): https://github.com/beppe2880/opencode-mobile
-- Download v0.17.0: https://github.com/beppe2880/opencode-mobile/releases/tag/v0.17.0
-- Termux: https://f-droid.org/packages/com.termux/
-- Termux:Boot: https://f-droid.org/packages/com.termux.boot/
-
-*This tutorial is based on a real setup on one Android phone + one Windows laptop, built and verified step by step on 21 November 2026 — including the parts that failed along the way, so you don't have to repeat the same failures.*
+References: [OpenCode V2 troubleshooting](https://opencode.ai/v2/docs/troubleshooting), [V2 CLI](https://opencode.ai/v2/docs/cli), [OpenCode Mobile](https://github.com/beppe2880/opencode-mobile), [proot-distro](https://github.com/termux/proot-distro).
